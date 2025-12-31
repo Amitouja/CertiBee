@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Certificate Generator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+    <h1>Google Developer Groups On Campus  Vidya Jyothi Institute Of Technology</h1>
+      <h2>GDG Certi Bee🐝</h2>
+      <p>Made with love by GDGoC VJIT</p>
+    </header>
+
+    <div class="card">
+      <form id="certificateForm">
+        <div class="form-group">
+          <label for="email">Your Email Address</label>
+          <input 
+            type="email" 
+            id="email" 
+            placeholder="Enter the email you registered with" 
+            required
+          >
+          <small style="color: #1b1a1a; display: block; margin-top: 8px;">
+            Enter the same email you used during event registration
+          </small>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="generateBtn">
+          🔍 Find My Certificate
+        </button>
+      </form>
+
+      <div id="message" class="message"></div>
+      
+      <!-- Certificate Preview -->
+      <div id="certificatePreview" style="margin-top: 30px; display: none;">
+        <h3 style="text-align: center; color: #333; margin-bottom: 15px;">
+          ✓ Certificate Found!
+        </h3>
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center;">
+          <p style="font-size: 1.1em; margin-bottom: 10px;">
+            <strong>Name:</strong> <span id="participantName"></span>
+          </p>
+          <p style="font-size: 1em; color: #666; margin-bottom: 20px;">
+            <strong>Event:</strong> <span id="participantEvent"></span>
+          </p>
+          <canvas id="certificateCanvas" style="max-width: 100%; border: 2px solid #ddd; border-radius: 8px;"></canvas>
+          <button onclick="downloadCertificate()" class="btn btn-primary" style="margin-top: 20px; width: auto; padding: 15px 40px;">
+            ⬇️ Download Certificate
+          </button>
+        </div>
+      </div>
+    </div>
+
+    
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:3000/api';
+    
+    let templateImage = null;
+    let currentParticipant = null;
+
+    // Load template image on page load
+    async function loadTemplate() {
+      try {
+        const response = await fetch(`${API_URL}/template-exists`);
+        const data = await response.json();
+        
+        if (data.exists) {
+          templateImage = new Image();
+          templateImage.crossOrigin = 'anonymous';
+          templateImage.src = `${API_URL}/template?t=${Date.now()}`;
+          
+          await new Promise((resolve, reject) => {
+            templateImage.onload = resolve;
+            templateImage.onerror = reject;
+          });
+        }
+      } catch (error) {
+        console.error('Template load error:', error);
+      }
+    }
+
+    // Generate certificate with precise text placement for Google certificate
+    function generateCertificate(name, eventName) {
+      if (!templateImage) {
+        throw new Error('Certificate template not loaded');
+      }
+
+      const canvas = document.getElementById('certificateCanvas');
+      const ctx = canvas.getContext('2d');
+      
+      // Set canvas size to match template
+      canvas.width = templateImage.width;
+      canvas.height = templateImage.height;
+      
+      // Draw template
+      ctx.drawImage(templateImage, 0, 0);
+      
+      // Calculate positions based on certificate dimensions
+      const width = canvas.width;
+      const height = canvas.height;
+      
+      // ===== PARTICIPANT NAME =====
+      // This goes on the line under "(NAME OF THE PARTICIPANT)"
+      //ctx.font = 'italic bold 60px Arial';
+      ctx.font = 'italic bold 60px Georgia';
+
+  // Smaller font to fit the line
+
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic'; // Align to baseline of text
+      ctx.fillStyle = '#174ea6';
+
+      // Position for name - on the underline (approximately 60% from top)
+      const nameX = width / 2;
+      const nameY = height * 0.53; // On the line itself
+      
+      // Draw name in UPPERCASE
+      ctx.fillText(name.toUpperCase(), nameX, nameY);
+      
+      // ===== EVENT NAME =====
+      // This replaces "[NAME OF THE EVENT]" in the paragraph text
+      //ctx.font = 'bold 34px Arial'; 
+       ctx.font = 'italic bold 34px Arial'; // Smaller to match body text
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#D93025 '; 
+
+      // Position: in the middle of the text paragraph (approximately 67% from top)
+      const eventX = width / 1.70;
+      const eventY = height * 0.578;
+      
+      // Draw event name in UPPERCASE
+      ctx.fillText(eventName.toUpperCase(), eventX, eventY);
+      
+      return canvas;
+    }
+
+    // Download certificate
+    function downloadCertificate() {
+      const canvas = document.getElementById('certificateCanvas');
+      const dataUrl = canvas.toDataURL('image/png', 1.0); // Maximum quality
+      
+      const link = document.createElement('a');
+      const safeName = currentParticipant.name.replace(/[^a-zA-Z0-9]/g, '_');
+      link.download = `GDGoC_Certificate_${safeName}.png`;
+      link.href = dataUrl;
+      link.click();
+      
+      showMessage('✓ Certificate downloaded successfully!', 'success');
+    }
+
+    // Handle form submission
+    document.getElementById('certificateForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const email = document.getElementById('email').value.trim();
+      const btn = document.getElementById('generateBtn');
+      const preview = document.getElementById('certificatePreview');
+      
+      // Hide previous preview
+      preview.style.display = 'none';
+      
+      btn.disabled = true;
+      btn.textContent = '🔍 Searching...';
+      
+      try {
+        // Check if template exists
+        if (!templateImage) {
+          await loadTemplate();
+          if (!templateImage) {
+            showMessage('❌ Certificate template not available. Please contact the organizer.', 'error');
+            return;
+          }
+        }
+
+        // Validate email
+        showMessage('Looking up your information...', 'info');
+        
+        const validateResponse = await fetch(`${API_URL}/validate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        
+        const validateData = await validateResponse.json();
+        
+        if (!validateData.valid) {
+          showMessage('❌ ' + (validateData.message || 'Email not found in our records. Please check your email and try again.'), 'error');
+          return;
+        }
+        
+        // Store participant data
+        currentParticipant = validateData;
+        
+        // Generate certificate with both name and event
+        showMessage('Generating your certificate...', 'info');
+        
+        generateCertificate(validateData.name, validateData.event);
+        
+        // Show preview
+        document.getElementById('participantName').textContent = validateData.name;
+        document.getElementById('participantEvent').textContent = validateData.event;
+        preview.style.display = 'block';
+        
+        // Clear message and scroll to preview
+        setTimeout(() => {
+          document.getElementById('message').style.display = 'none';
+          preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 1000);
+        
+      } catch (error) {
+        showMessage('❌ Error: ' + error.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 Find My Certificate';
+      }
+    });
+
+    function showMessage(text, type) {
+      const messageDiv = document.getElementById('message');
+      messageDiv.textContent = text;
+      messageDiv.className = `message ${type}`;
+      messageDiv.style.display = 'block';
+    }
+
+    // Initialize on page load
+    window.addEventListener('load', async () => {
+      await loadTemplate();
+    });
+  </script>
+</body>
+</html>

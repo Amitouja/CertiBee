@@ -1,0 +1,24 @@
+# Node modules
+node_modules/
+
+# Uploaded files (don't commit user data)
+backend/uploads/participants.csv
+backend/uploads/template.png
+
+# Environment variables
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+
+
