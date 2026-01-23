@@ -42,10 +42,10 @@
         </div>
 
         <div class="form-group">
-          <label for="csvFile">Choose CSV File *</label>
-          <input type="file" id="csvFile" accept=".csv" required>
+          <label for="csvFile">Choose CSV/Excel File *</label>
+          <input type="file" id="csvFile" accept=".csv,.xlsx,.xls" required>
           <small style="color: #666; display: block; margin-top: 5px;">
-            CSV can have any columns - we'll automatically find Email, First Name, and Last Name
+            Supports: CSV (.csv), Excel (.xlsx, .xls) - We'll automatically find Email and Name columns
           </small>
         </div>
         
@@ -105,25 +105,6 @@
       <a href="index.html">← Back to User Page</a>
     </footer>
   </div>
-  <script>
-// Add this at the very top of your script section in admin.html
-(function() {
-  const ADMIN_PASSWORD = 'humsathsathhain'; // Change this!
-  const savedPassword = sessionStorage.getItem('admin_auth');
-  
-  if (savedPassword !== ADMIN_PASSWORD) {
-    const password = prompt('Enter admin password:');
-    if (password !== ADMIN_PASSWORD) {
-      alert('Access denied!');
-      window.location.href = '/';
-      return;
-    }
-    sessionStorage.setItem('admin_auth', password);
-  }
-})();
-
-// Rest of your admin code below...
-</script>
 
   <script>
     const API_URL = 'http://localhost:3000/api';

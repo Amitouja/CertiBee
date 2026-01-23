@@ -1,57 +1,46 @@
-# 🎓 Certificate Generator
+# 🐝 GDG Certi Bee - Certificate Generator
 
-A simple, modular certificate generator that validates participants via CSV and generates personalized certificates from PNG templates.
+A secure certificate generation system for Google Developer Groups events.
 
-## Features
+## 🔒 Security Features
 
-- ✅ CSV-based participant validation
-- ✅ Custom certificate templates (PNG)
-- ✅ Automatic text overlay on certificates
-- ✅ Email and event validation
-- ✅ Downloadable PNG certificates
-- ✅ Admin panel for uploads
-- ✅ Easy integration with existing websites
+- ✅ **No direct file access**: Data and uploads folders are NOT accessible via URL
+- ✅ **Server-side validation**: All certificates validated against backend database
+- ✅ **Hidden admin panel**: Admin page not linked from user interface
+- ✅ **Email-only authentication**: Users can only generate certificates for registered emails
+- ✅ **Data isolation**: Participant data never exposed to frontend
 
-## Tech Stack
-
-- **Backend**: Node.js + Express
-- **Frontend**: Vanilla HTML/CSS/JavaScript
-- **Image Processing**: Canvas API
-- **File Handling**: Multer
-
-## Project Structure
+## 🏗️ Project Structure
 
 ```
 certificate-generator/
-├── frontend/
-│   ├── index.html      # User interface
-│   ├── admin.html      # Admin upload page
-│   ├── style.css       # Styling
 ├── backend/
-│   ├── server.js       # Main server
-│   ├── uploads/        # Stores CSV and template
-│   └── package.json    
-├── .gitignore
-└── README.md
+│   ├── server.js                    # Main server
+│   ├── data/                        # 🔒 PRIVATE - participant data
+│   │   ├── processed_participants.json
+│   │   └── participants_*.csv
+│   ├── uploads/                     # 🔒 PRIVATE - certificate templates
+│   │   └── template.png
+│   └── package.json
+│
+├── admin/
+│   └── admin.html                   # 🔐 Admin interface (hidden)
+│
+└── frontend/
+    ├── index.html                   # 👥 Public user page
+    └── style.css                    # Neon theme styles
 ```
 
-## Setup Instructions
+## 🚀 Setup Instructions
 
-### 1. Clone the Repository
-
-```bash
-git clone <your-repo-url>
-cd certificate-generator
-```
-
-### 2. Install Dependencies
+### 1. Install Dependencies
 
 ```bash
 cd backend
 npm install
 ```
 
-### 3. Start the Server
+### 2. Start Server
 
 ```bash
 npm start
@@ -59,166 +48,213 @@ npm start
 
 Server will run on `http://localhost:3000`
 
-## Usage
+## 📖 Usage
 
-### Admin Side (Setup)
+### For Users (Public)
 
-1. Go to `http://localhost:3000/admin.html`
-2. Upload a CSV file with this format:
-   ```csv
-   email,name,event
-   john@example.com,John Doe,Workshop 2024
-   jane@example.com,Jane Smith,Hackathon 2024
-   ```
-3. Upload a PNG certificate template (designed in Canva or similar)
+1. Visit: `http://localhost:3000`
+2. Enter your registered email
+3. Click "Find My Certificate"
+4. Download your certificate
 
-### User Side
+### For Admins (Private)
 
-1. Go to `http://localhost:3000`
-2. Enter email address
-3. Select event
-4. Click "Generate Certificate"
-5. Certificate downloads automatically
+1. Visit: `http://localhost:3000/admin.html` (not publicly linked)
+2. Upload participant CSV with event name
+3. Upload certificate template (PNG)
+4. View statistics
 
-## CSV Format
+## 📊 CSV Format
 
-Your CSV **must** have these columns:
+Your participant CSV should have these columns (auto-detected):
 
-| Column | Description | Example |
-|--------|-------------|---------|
-| email  | Participant email | john@example.com |
-| name   | Full name to print | John Doe |
-| event  | Event identifier | Workshop 2024 |
+```csv
+Email,First Name,Last Name
+john@example.com,John,Doe
+jane@example.com,Jane,Smith
+```
 
-## Certificate Template Guidelines
+**Supported column names:**
+- Email: `Email`, `E-mail`, `Mail`, `Email Address`
+- First Name: `First Name`, `FirstName`, `First_Name`, `FName`
+- Last Name: `Last Name`, `LastName`, `Last_Name`, `LName`
 
-- **Format**: PNG (recommended 1920x1080 or A4 dimensions)
-- **Design**: Leave space in the center for the name
-- **Tools**: Canva, Photoshop, Figma
-- The system will automatically center the name on the certificate
+## 🔐 Security Model
 
-## Customizing Text Position
+### What Users CANNOT Do:
+- ❌ Access participant data
+- ❌ View uploaded templates directly
+- ❌ Upload files
+- ❌ Generate certificates for other people
+- ❌ Access admin panel
 
-To adjust where the name appears on the certificate, edit `server.js`:
+### What's Protected:
+- 🔒 `/backend/data/` - Participant information
+- 🔒 `/backend/uploads/` - Certificate templates
+- 🔒 CSV files with email addresses
+- 🔒 Processed participant JSON
+
+### How It Works:
+1. User enters email
+2. Backend checks if email exists in database
+3. If valid, backend sends name + event to frontend
+4. Frontend generates certificate using Canvas API
+5. No sensitive data leaves the server
+
+## 🎨 Customization
+
+### Adjust Certificate Text Position
+
+Edit `frontend/index.html`, find the `generateCertificate()` function:
 
 ```javascript
-// Find this line (around line 110):
-const centerY = canvas.height / 2;
+// Participant name position
+const nameY = height * 0.53;  // Adjust percentage (0.50 - 0.60)
 
-// Change to position name higher or lower:
-const centerY = canvas.height / 2 + 50;  // Move down 50px
-const centerY = canvas.height / 2 - 50;  // Move up 50px
+// Event name position
+const eventY = height * 0.575; // Adjust percentage (0.55 - 0.65)
 ```
 
-## Customizing Text Style
-
-In `server.js`, modify these lines:
+### Change Fonts
 
 ```javascript
-ctx.font = 'bold 60px Arial';  // Change font size and family
-ctx.fillStyle = '#000000';     // Change color (hex code)
-ctx.textAlign = 'center';      // Change alignment
+// Name font
+ctx.font = 'italic bold 60px Georgia';
+
+// Event font
+ctx.font = 'italic bold 34px Arial';
 ```
 
-## Integration with Existing Website
+### Change Colors
 
-### Option 1: Copy Frontend Only
+Edit `frontend/style.css`:
 
-Copy the contents of `frontend/` to your existing project and update the API URL:
+```css
+/* Neon green */
+--neon-green: #00ff41;
 
-```javascript
-// In index.html and admin.html, change:
-const API_URL = 'http://localhost:3000/api';
-// To your deployed backend URL:
-const API_URL = 'https://your-backend.com/api';
+/* Neon blue */
+--neon-blue: #00d4ff;
+
+/* Neon pink */
+--neon-pink: #ff006e;
 ```
 
-### Option 2: Embed as Button
+## 🌐 Deployment
 
-Add this to your dashboard:
+### Backend (Heroku/Render/Railway)
 
-```html
-<button onclick="window.location.href='certificate-generator/index.html'">
-  Generate Certificate
-</button>
-```
-
-### Option 3: iframe Integration
-
-```html
-<iframe src="certificate-generator/index.html" width="100%" height="600px"></iframe>
-```
-
-## Deployment
-
-### Backend (Heroku)
-
-```bash
-heroku create your-app-name
-git push heroku main
-```
-
-### Backend (Render/Railway)
-
-1. Connect your GitHub repo
-2. Set build command: `npm install`
-3. Set start command: `npm start`
-
-### Frontend (Netlify/Vercel)
-
-Deploy the `frontend/` folder separately and update API URLs.
-
-## Environment Variables (Optional)
-
-Create a `.env` file:
-
+1. Create `.env` file:
 ```
 PORT=3000
 NODE_ENV=production
 ```
 
-## API Endpoints
+2. Deploy backend
+3. Update API URL in frontend files
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/upload-csv` | POST | Upload participants CSV |
-| `/api/upload-template` | POST | Upload certificate template |
-| `/api/events` | GET | Get list of events |
-| `/api/validate` | POST | Validate email + event |
-| `/api/generate-certificate` | POST | Generate certificate |
+### Frontend (Netlify/Vercel)
 
-## Troubleshooting
+1. Deploy `frontend/` folder
+2. Deploy `admin/` folder separately (private subdomain)
 
-### "Template not uploaded yet"
-- Make sure you've uploaded a PNG template via admin panel
+## 🛡️ Production Security Recommendations
 
-### "Email not found for this event"
-- Check CSV format is correct
-- Verify email spelling matches exactly
-- Ensure event name matches
+### 1. Add Environment Variables
 
-### Text not showing on certificate
-- Try adjusting the Y position in server.js
-- Check if template image loaded correctly
-- Verify font size isn't too large
+```bash
+# backend/.env
+ADMIN_PASSWORD=your-secure-password
+PORT=3000
+```
 
-## Future Enhancements
+### 2. Add Admin Password Protection
 
-- [ ] Add database support (MongoDB/PostgreSQL)
-- [ ] Multiple template support
-- [ ] Custom text positioning UI
-- [ ] Email delivery system
-- [ ] Certificate verification QR codes
-- [ ] Batch certificate generation
+In `admin/admin.html`, add at the top of `<script>`:
 
-## License
+```javascript
+const password = prompt('Enter admin password:');
+if (password !== 'YOUR_PASSWORD') {
+  window.location.href = '/';
+}
+```
 
-MIT
+### 3. Use HTTPS in Production
 
-## Contributing
+Update API URLs from `http://` to `https://`
 
-Pull requests welcome! For major changes, please open an issue first.
+### 4. Rate Limiting
 
-## Support
+Add to `server.js`:
 
-For questions or issues, please open a GitHub issue.
+```javascript
+const rateLimit = require('express-rate-limit');
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100 // limit each IP to 100 requests per windowMs
+});
+
+app.use('/api/', limiter);
+```
+
+## 📝 API Endpoints
+
+| Endpoint | Method | Access | Description |
+|----------|--------|--------|-------------|
+| `/` | GET | Public | User page |
+| `/admin.html` | GET | Private | Admin page |
+| `/api/validate` | POST | Public | Validate email |
+| `/api/template` | GET | Public | Get template (controlled) |
+| `/api/upload-csv` | POST | Admin | Upload participants |
+| `/api/upload-template` | POST | Admin | Upload template |
+| `/api/stats` | GET | Admin | View statistics |
+| `/api/health` | GET | Public | Server status |
+
+## 🐛 Troubleshooting
+
+### Issue: "Template not found"
+**Solution**: Admin must upload template via admin panel first
+
+### Issue: "Email not found"
+**Solution**: Admin must upload CSV with participant emails first
+
+### Issue: Certificate text misaligned
+**Solution**: Adjust `nameY` and `eventY` percentages in `index.html`
+
+### Issue: Cannot access admin page
+**Solution**: Manually type URL: `http://localhost:3000/admin.html`
+
+## 📂 Data Not Included in Git
+
+The following folders are ignored (for security):
+- `backend/data/` - Contains participant emails and names
+- `backend/uploads/` - Contains certificate templates
+- `node_modules/` - Dependencies
+
+⚠️ **IMPORTANT**: Never commit participant data or certificate templates to GitHub!
+
+## 🔄 Version History
+
+- **v1.0** - Initial release
+  - Email-based certificate generation
+  - Admin panel for uploads
+  - Smart CSV parser
+  - Neon cyberpunk theme
+  - Secure data handling
+
+## 👥 Credits
+
+Made with ❤️ by GDGoC VJIT
+
+## 📄 License
+
+MIT License - See LICENSE file for details
+
+## 🤝 Support
+
+For issues or questions, contact the GDGoC VJIT team.
+
+---
+
+**Remember**: Keep your `backend/data/` and `backend/uploads/` folders secure and never share them publicly! 🔒

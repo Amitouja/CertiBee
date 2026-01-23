@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const csv = require('csv-parser');
+const XLSX = require('xlsx');
 const fs = require('fs');
 const path = require('path');
 const cors = require('cors');
@@ -17,9 +18,6 @@ app.use(express.static(path.join(__dirname, '../frontend')));
 
 // Serve admin page (separate folder)
 app.use('/admin', express.static(path.join(__dirname, '../admin')));
-
-// Serve uploaded files
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Create necessary directories
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -43,7 +41,8 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     if (file.fieldname === 'csv') {
       const timestamp = Date.now();
-      cb(null, `participants_${timestamp}.csv`);
+      const ext = path.extname(file.originalname);
+      cb(null, `participants_${timestamp}${ext}`);
     } else if (file.fieldname === 'template') {
       cb(null, 'template.png');
     }
@@ -55,78 +54,129 @@ const upload = multer({ storage });
 // Store processed participants data
 const participantsFile = path.join(dataDir, 'processed_participants.json');
 
-// Function to find email column
-function findEmailColumn(headers) {
-  const emailPatterns = ['email', 'e-mail', 'mail', 'email address'];
+// Smart column finder - works with any CSV format
+function findColumn(headers, patterns) {
   return headers.find(h => 
-    emailPatterns.some(pattern => h.toLowerCase().includes(pattern))
+    patterns.some(pattern => h.toLowerCase().includes(pattern.toLowerCase()))
   );
 }
 
-// Function to find name columns
-function findNameColumns(headers) {
-  const firstNamePatterns = ['first name', 'firstname', 'first_name', 'fname'];
-  const lastNamePatterns = ['last name', 'lastname', 'last_name', 'lname'];
-  
-  const firstName = headers.find(h => 
-    firstNamePatterns.some(pattern => h.toLowerCase().includes(pattern))
-  );
-  
-  const lastName = headers.find(h => 
-    lastNamePatterns.some(pattern => h.toLowerCase().includes(pattern))
-  );
-  
-  return { firstName, lastName };
-}
-
-// Process CSV and extract email + name
-function processCSV(csvPath, eventName) {
+// Process CSV/Excel file for team-based structure
+function processFile(filePath, eventName) {
   return new Promise((resolve, reject) => {
-    const results = [];
-    let headers = [];
+    const ext = path.extname(filePath).toLowerCase();
     
-    fs.createReadStream(csvPath)
-      .pipe(csv())
-      .on('headers', (headerList) => {
-        headers = headerList;
-      })
-      .on('data', (row) => {
-        const emailCol = findEmailColumn(headers);
-        if (!emailCol) {
-          reject(new Error('No email column found in CSV'));
+    // Handle Excel files (.xlsx, .xls)
+    if (ext === '.xlsx' || ext === '.xls') {
+      try {
+        const workbook = XLSX.readFile(filePath);
+        const sheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[sheetName];
+        const data = XLSX.utils.sheet_to_json(worksheet);
+        
+        if (data.length === 0) {
+          reject(new Error('Excel file is empty'));
           return;
         }
         
-        const email = row[emailCol]?.trim();
-        if (!email) return;
+        const headers = Object.keys(data[0]);
+        console.log('Excel columns found:', headers);
         
-        const { firstName, lastName } = findNameColumns(headers);
+        const teams = processTeamData(data, headers, eventName);
+        resolve(teams);
         
-        let fullName = '';
-        if (firstName && lastName) {
-          fullName = `${row[firstName]?.trim() || ''} ${row[lastName]?.trim() || ''}`.trim();
-        } else if (firstName) {
-          fullName = row[firstName]?.trim() || '';
-        } else {
-          const nameCol = headers.find(h => h.toLowerCase().includes('name'));
-          fullName = row[nameCol]?.trim() || 'Participant';
-        }
-        
-        if (fullName && email) {
-          results.push({
-            email: email.toLowerCase(),
-            name: fullName,
-            event: eventName
-          });
-        }
-      })
-      .on('end', () => resolve(results))
-      .on('error', reject);
+      } catch (error) {
+        reject(new Error('Failed to parse Excel file: ' + error.message));
+      }
+    } 
+    // Handle CSV files
+    else {
+      const results = [];
+      let headers = [];
+      
+      fs.createReadStream(filePath)
+        .pipe(csv())
+        .on('headers', (headerList) => {
+          headers = headerList;
+          console.log('CSV columns found:', headers);
+        })
+        .on('data', (row) => results.push(row))
+        .on('end', () => {
+          const teams = processTeamData(results, headers, eventName);
+          resolve(teams);
+        })
+        .on('error', reject);
+    }
   });
 }
 
-// Load processed participants
-function loadParticipants() {
+// Process team data from parsed rows
+function processTeamData(data, headers, eventName) {
+  const teams = {};
+  
+  // Find leader email column
+  const leaderEmailCol = findColumn(headers, [
+    'Leader Email', 
+    'Leader E-mail', 
+    'Team Leader Email',
+    'Lead Email',
+    'Leader Mail'
+  ]);
+  
+  if (!leaderEmailCol) {
+    console.error('Available columns:', headers);
+    throw new Error(`No "Leader Email" column found. Available columns: ${headers.join(', ')}`);
+  }
+  
+  // Find team name column
+  const teamNameCol = findColumn(headers, ['Team Name', 'Team']);
+  
+  console.log(`Using columns - Leader Email: "${leaderEmailCol}", Team Name: "${teamNameCol}"`);
+  
+  data.forEach(row => {
+    const leaderEmail = row[leaderEmailCol]?.toString().trim().toLowerCase();
+    if (!leaderEmail) return;
+    
+    const teamName = row[teamNameCol]?.toString().trim() || 'Unknown Team';
+    
+    // Initialize team if not exists
+    if (!teams[leaderEmail]) {
+      teams[leaderEmail] = {
+        leaderEmail: leaderEmail,
+        teamName: teamName,
+        event: eventName,
+        members: []
+      };
+    }
+    
+    // Find all member columns
+    headers.forEach(header => {
+      // Look for Member Name columns (Member N Member Name, Member 1 Member Name, etc.)
+      if (header.toLowerCase().includes('member') && 
+          header.toLowerCase().includes('name') && 
+          !header.toLowerCase().includes('email') &&
+          !header.toLowerCase().includes('phone')) {
+        
+        const memberName = row[header]?.toString().trim();
+        if (memberName && memberName !== '') {
+          // Find corresponding email (if exists)
+          const emailHeader = header.replace(/name/i, 'Email');
+          const memberEmail = row[emailHeader]?.toString().trim().toLowerCase() || '';
+          
+          teams[leaderEmail].members.push({
+            name: memberName,
+            email: memberEmail
+          });
+        }
+      }
+    });
+  });
+  
+  return Object.values(teams);
+}
+
+// Load processed teams
+function loadTeams() {
   if (!fs.existsSync(participantsFile)) {
     return [];
   }
@@ -138,9 +188,9 @@ function loadParticipants() {
   }
 }
 
-// Save processed participants
-function saveParticipants(participants) {
-  fs.writeFileSync(participantsFile, JSON.stringify(participants, null, 2));
+// Save processed teams
+function saveTeams(teams) {
+  fs.writeFileSync(participantsFile, JSON.stringify(teams, null, 2));
 }
 
 // ============= ROUTES =============
@@ -155,7 +205,7 @@ app.get('/admin.html', (req, res) => {
   res.sendFile(path.join(__dirname, '../admin', 'admin.html'));
 });
 
-// 1. Upload and process CSV with event name (ADMIN ONLY)
+// 1. Upload and process CSV (ADMIN ONLY)
 app.post('/api/upload-csv', upload.single('csv'), async (req, res) => {
   try {
     const eventName = req.body.eventName;
@@ -168,25 +218,33 @@ app.post('/api/upload-csv', upload.single('csv'), async (req, res) => {
     }
     
     const uploadedFile = req.file.path;
-    const newParticipants = await processCSV(uploadedFile, eventName.trim());
+    const newTeams = await processFile(uploadedFile, eventName.trim());
     
-    if (newParticipants.length === 0) {
+    if (newTeams.length === 0) {
       return res.status(400).json({ 
         success: false, 
-        message: 'No valid participants found in CSV' 
+        message: 'No valid teams found in CSV' 
       });
     }
     
-    let allParticipants = loadParticipants();
-    allParticipants = allParticipants.filter(p => p.event !== eventName.trim());
-    allParticipants = [...allParticipants, ...newParticipants];
+    // Count total members
+    const totalMembers = newTeams.reduce((sum, team) => sum + team.members.length, 0);
     
-    saveParticipants(allParticipants);
+    let allTeams = loadTeams();
+    
+    // Remove old entries for this event
+    allTeams = allTeams.filter(t => t.event !== eventName.trim());
+    
+    // Add new teams
+    allTeams = [...allTeams, ...newTeams];
+    
+    saveTeams(allTeams);
     
     res.json({ 
       success: true, 
-      message: `Successfully processed ${newParticipants.length} participants for "${eventName}"`,
-      count: newParticipants.length,
+      message: `Successfully processed ${newTeams.length} teams with ${totalMembers} members for "${eventName}"`,
+      count: totalMembers,
+      teams: newTeams.length,
       eventName: eventName.trim()
     });
     
@@ -203,19 +261,19 @@ app.post('/api/upload-template', upload.single('template'), (req, res) => {
   res.json({ success: true, message: 'Template uploaded successfully' });
 });
 
-// 3. Get events list (PUBLIC - for user dropdown if needed)
+// 3. Get events list
 app.get('/api/events', (req, res) => {
   try {
-    const participants = loadParticipants();
-    const events = [...new Set(participants.map(p => p.event))];
+    const teams = loadTeams();
+    const events = [...new Set(teams.map(t => t.event))];
     res.json({ events });
   } catch (error) {
     res.status(500).json({ events: [] });
   }
 });
 
-// 4. Validate email (PUBLIC - user certificate generation)
-app.post('/api/validate', (req, res) => {
+// 4. Validate LEADER EMAIL and get team members
+app.post('/api/validate-leader', (req, res) => {
   try {
     const { email } = req.body;
     
@@ -226,22 +284,23 @@ app.post('/api/validate', (req, res) => {
       });
     }
     
-    const participants = loadParticipants();
-    const participant = participants.find(
-      p => p.email === email.toLowerCase().trim()
+    const teams = loadTeams();
+    const team = teams.find(
+      t => t.leaderEmail === email.toLowerCase().trim()
     );
     
-    if (participant) {
+    if (team) {
       res.json({ 
         valid: true, 
-        name: participant.name,
-        email: participant.email,
-        event: participant.event
+        teamName: team.teamName,
+        event: team.event,
+        members: team.members,
+        totalMembers: team.members.length
       });
     } else {
       res.json({ 
         valid: false, 
-        message: 'Email not found in our records' 
+        message: 'Leader email not found in our records' 
       });
     }
   } catch (error) {
@@ -249,13 +308,13 @@ app.post('/api/validate', (req, res) => {
   }
 });
 
-// 5. Check if template exists (PUBLIC)
+// 5. Check if template exists
 app.get('/api/template-exists', (req, res) => {
   const templatePath = path.join(uploadsDir, 'template.png');
   res.json({ exists: fs.existsSync(templatePath) });
 });
 
-// 6. Get template image (PUBLIC - for certificate generation)
+// 6. Get template image
 app.get('/api/template', (req, res) => {
   const templatePath = path.join(uploadsDir, 'template.png');
   if (fs.existsSync(templatePath)) {
@@ -267,15 +326,25 @@ app.get('/api/template', (req, res) => {
 
 // 7. Get statistics (ADMIN ONLY)
 app.get('/api/stats', (req, res) => {
-  const participants = loadParticipants();
+  const teams = loadTeams();
+  const totalMembers = teams.reduce((sum, team) => sum + team.members.length, 0);
+  
   const stats = {
-    totalParticipants: participants.length,
-    events: [...new Set(participants.map(p => p.event))],
-    eventCounts: {}
+    totalTeams: teams.length,
+    totalMembers: totalMembers,
+    events: [...new Set(teams.map(t => t.event))],
+    eventStats: {}
   };
   
-  participants.forEach(p => {
-    stats.eventCounts[p.event] = (stats.eventCounts[p.event] || 0) + 1;
+  teams.forEach(team => {
+    if (!stats.eventStats[team.event]) {
+      stats.eventStats[team.event] = {
+        teams: 0,
+        members: 0
+      };
+    }
+    stats.eventStats[team.event].teams++;
+    stats.eventStats[team.event].members += team.members.length;
   });
   
   res.json(stats);
@@ -283,11 +352,41 @@ app.get('/api/stats', (req, res) => {
 
 // 8. Health check
 app.get('/api/health', (req, res) => {
+  const teams = loadTeams();
+  const totalMembers = teams.reduce((sum, t) => sum + t.members.length, 0);
+  
   res.json({ 
     status: 'running',
     timestamp: new Date().toISOString(),
-    participants: loadParticipants().length
+    teams: teams.length,
+    members: totalMembers
   });
+});
+
+// 9. Debug: Check CSV columns (temporary - for debugging)
+app.post('/api/check-csv', upload.single('csv'), (req, res) => {
+  const csvPath = req.file.path;
+  const headers = [];
+  
+  fs.createReadStream(csvPath)
+    .pipe(csv())
+    .on('headers', (headerList) => {
+      headers.push(...headerList);
+    })
+    .on('data', () => {}) // Just read one row
+    .on('end', () => {
+      res.json({
+        success: true,
+        columns: headers,
+        totalColumns: headers.length
+      });
+      
+      // Delete temporary file
+      fs.unlinkSync(csvPath);
+    })
+    .on('error', (err) => {
+      res.status(500).json({ success: false, message: err.message });
+    });
 });
 
 // Start server
@@ -296,6 +395,7 @@ app.listen(PORT, () => {
 ╔════════════════════════════════════════════════════╗
 ║                                                    ║
 ║        🐝 GDG Certi Bee - Server Running           ║
+║           (Team-Based Certificate System)          ║
 ║                                                    ║
 ╠════════════════════════════════════════════════════╣
 ║                                                    ║
@@ -306,8 +406,8 @@ app.listen(PORT, () => {
 ║                                                    ║
 ╠════════════════════════════════════════════════════╣
 ║                                                    ║
-║   🚨 SECURITY: Admin link NOT visible to users    ║
-║   ✅ Only you know the admin URL                   ║
+║   📋 Leaders: Enter your email                     ║
+║   📥 Download: All team certificates at once       ║
 ║                                                    ║
 ╚════════════════════════════════════════════════════╝
   `);

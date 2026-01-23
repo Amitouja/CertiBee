@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Certificate Generator</title>
+  <title>GDG Certi Bee - Team Certificates</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="container">
     <header>
-    <h1>Google Developer Groups On Campus  Vidya Jyothi Institute Of Technology</h1>
+      <h1>Google Developer Groups On Campus - VJIT</h1>
       <h2>GDG Certi Bee🐝</h2>
       <p>Made with love by GDGoC VJIT</p>
     </header>
@@ -17,53 +17,90 @@
     <div class="card">
       <form id="certificateForm">
         <div class="form-group">
-          <label for="email">Your Email Address</label>
+          <label for="leaderEmail">Team Leader Email</label>
           <input 
             type="email" 
-            id="email" 
-            placeholder="Enter the email you registered with" 
+            id="leaderEmail" 
+            placeholder="Enter your leader email address" 
             required
           >
-          <small style="color: #1b1a1a; display: block; margin-top: 8px;">
-            Enter the same email you used during event registration
+          <small style="color: #aaa; display: block; margin-top: 8px;">
+            Leaders: Enter your registered email to generate certificates for all team members
           </small>
         </div>
 
         <button type="submit" class="btn btn-primary" id="generateBtn">
-          🔍 Find My Certificate
+          🔍 Find My Team
         </button>
       </form>
 
       <div id="message" class="message"></div>
       
-      <!-- Certificate Preview -->
-      <div id="certificatePreview" style="margin-top: 30px; display: none;">
-        <h3 style="text-align: center; color: #333; margin-bottom: 15px;">
-          ✓ Certificate Found!
+      <!-- Team Preview -->
+      <div id="teamPreview" style="margin-top: 30px; display: none;">
+        <h3 style="text-align: center; color: #1a73e8; margin-bottom: 20px; font-size: 1.5em;">
+          ✓ Team Found!
         </h3>
-        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center;">
-          <p style="font-size: 1.1em; margin-bottom: 10px;">
-            <strong>Name:</strong> <span id="participantName"></span>
+        
+        <!-- Animated Team Name Banner -->
+        <div style="background: linear-gradient(135deg, #1a73e8 0%, #4285f4 100%); padding: 20px; border-radius: 12px; margin-bottom: 20px; overflow: hidden; position: relative; box-shadow: 0 4px 15px rgba(26, 115, 232, 0.2);">
+          <div style="overflow: hidden; white-space: nowrap;">
+            <div id="teamNameMarquee" style="display: inline-block; padding-left: 100%; animation: marquee 30s linear infinite; color: white; font-size: 1.8em; font-weight: bold;">
+            </div>
+          </div>
+        </div>
+        
+        <div style="background: white; padding: 25px; border-radius: 12px; border: 2px solid #e8f0fe; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);">
+          <p style="font-size: 1em; color: #5f6368; margin-bottom: 20px; text-align: center;">
+            <strong style="color: #1a73e8;">Event:</strong> 
+            <span id="teamEvent"></span> | 
+            <strong style="color: #1a73e8;">Total Members:</strong> 
+            <span id="teamMemberCount"></span>
           </p>
-          <p style="font-size: 1em; color: #666; margin-bottom: 20px;">
-            <strong>Event:</strong> <span id="participantEvent"></span>
-          </p>
-          <canvas id="certificateCanvas" style="max-width: 100%; border: 2px solid #ddd; border-radius: 8px;"></canvas>
-          <button onclick="downloadCertificate()" class="btn btn-primary" style="margin-top: 20px; width: auto; padding: 15px 40px;">
-            ⬇️ Download Certificate
+          
+          <!-- Member List -->
+          <div id="memberList" style="margin-bottom: 25px;"></div>
+          
+          <!-- Canvas for certificate generation (hidden) -->
+          <canvas id="certificateCanvas" style="display: none;"></canvas>
+          
+          <button onclick="downloadAllCertificates()" class="btn btn-primary" style="width: 100%; padding: 15px; font-size: 1.1em; background: linear-gradient(135deg, #1a73e8 0%, #4285f4 100%); border: none; box-shadow: 0 4px 15px rgba(26, 115, 232, 0.3);">
+            ⬇️ Download All Certificates (ZIP)
           </button>
+          
+          <p style="text-align: center; color: #5f6368; margin-top: 15px; font-size: 0.9em;">
+            Certificates will be downloaded as a ZIP file with individual PNG files
+          </p>
         </div>
       </div>
     </div>
 
-    
+    <footer>
+      <a href="admin.html" style="color: #1a73e8; opacity: 0.8; font-size: 0.9em; text-decoration: none; border: 2px solid #1a73e8; padding: 10px 20px; border-radius: 8px; display: inline-block; transition: all 0.3s;">Admin</a>
+    </footer>
   </div>
 
+  <style>
+    @keyframes marquee {
+      0% {
+        transform: translateX(0);
+      }
+      100% {
+        transform: translateX(-100%);
+      }
+    }
+    
+    #teamNameMarquee {
+      animation: marquee 40s linear infinite;
+    }
+  </style>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script>
     const API_URL = 'http://localhost:3000/api';
     
     let templateImage = null;
-    let currentParticipant = null;
+    let currentTeam = null;
 
     // Load template image on page load
     async function loadTemplate() {
@@ -86,7 +123,7 @@
       }
     }
 
-    // Generate certificate with precise text placement for Google certificate
+    // Generate single certificate
     function generateCertificate(name, eventName) {
       if (!templateImage) {
         throw new Error('Certificate template not loaded');
@@ -95,85 +132,95 @@
       const canvas = document.getElementById('certificateCanvas');
       const ctx = canvas.getContext('2d');
       
-      // Set canvas size to match template
       canvas.width = templateImage.width;
       canvas.height = templateImage.height;
       
-      // Draw template
       ctx.drawImage(templateImage, 0, 0);
       
-      // Calculate positions based on certificate dimensions
       const width = canvas.width;
       const height = canvas.height;
       
-      // ===== PARTICIPANT NAME =====
-      // This goes on the line under "(NAME OF THE PARTICIPANT)"
-      //ctx.font = 'italic bold 60px Arial';
+      // Participant name
       ctx.font = 'italic bold 60px Georgia';
-
-  // Smaller font to fit the line
-
-      ctx.fillStyle = '#000000';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic'; // Align to baseline of text
       ctx.fillStyle = '#174ea6';
-
-      // Position for name - on the underline (approximately 60% from top)
-      const nameX = width / 2;
-      const nameY = height * 0.53; // On the line itself
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
       
-      // Draw name in UPPERCASE
+      const nameX = width / 2;
+      const nameY = height * 0.53;
       ctx.fillText(name.toUpperCase(), nameX, nameY);
       
-      // ===== EVENT NAME =====
-      // This replaces "[NAME OF THE EVENT]" in the paragraph text
-      //ctx.font = 'bold 34px Arial'; 
-       ctx.font = 'italic bold 34px Arial'; // Smaller to match body text
-      ctx.fillStyle = '#000000';
+      // Event name
+      ctx.font = 'italic bold 34px Arial';
+      ctx.fillStyle = '#D93025';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#D93025 '; 
-
-      // Position: in the middle of the text paragraph (approximately 67% from top)
-      const eventX = width / 1.70;
-      const eventY = height * 0.578;
       
-      // Draw event name in UPPERCASE
+      const eventX = width / 1.7;
+      const eventY = height * 0.575;
       ctx.fillText(eventName.toUpperCase(), eventX, eventY);
       
-      return canvas;
+      return canvas.toDataURL('image/png', 1.0);
     }
 
-    // Download certificate
-    function downloadCertificate() {
-      const canvas = document.getElementById('certificateCanvas');
-      const dataUrl = canvas.toDataURL('image/png', 1.0); // Maximum quality
+    // Download all certificates as individual files
+    async function downloadAllCertificates() {
+      if (!currentTeam || !currentTeam.members) {
+        showMessage('❌ No team data available', 'error');
+        return;
+      }
+
+      showMessage('🎨 Generating certificates...', 'info');
       
-      const link = document.createElement('a');
-      const safeName = currentParticipant.name.replace(/[^a-zA-Z0-9]/g, '_');
-      link.download = `GDGoC_Certificate_${safeName}.png`;
-      link.href = dataUrl;
-      link.click();
-      
-      showMessage('✓ Certificate downloaded successfully!', 'success');
+      try {
+        const zip = new JSZip();
+        const folder = zip.folder(`${currentTeam.teamName.replace(/[^a-zA-Z0-9]/g, '_')}_Certificates`);
+        
+        // Generate each certificate
+        for (const member of currentTeam.members) {
+          const certDataUrl = generateCertificate(member.name, currentTeam.event);
+          
+          // Convert data URL to blob
+          const base64Data = certDataUrl.split(',')[1];
+          folder.file(
+            `${member.name.replace(/[^a-zA-Z0-9]/g, '_')}_Certificate.png`,
+            base64Data,
+            { base64: true }
+          );
+        }
+        
+        showMessage('📦 Creating ZIP file...', 'info');
+        
+        // Generate ZIP
+        const content = await zip.generateAsync({ type: 'blob' });
+        
+        // Download ZIP
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = `${currentTeam.teamName.replace(/[^a-zA-Z0-9]/g, '_')}_Certificates.zip`;
+        link.click();
+        
+        showMessage(`✓ Downloaded ${currentTeam.members.length} certificates!`, 'success');
+        
+      } catch (error) {
+        showMessage('❌ Error: ' + error.message, 'error');
+      }
     }
 
     // Handle form submission
     document.getElementById('certificateForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       
-      const email = document.getElementById('email').value.trim();
+      const leaderEmail = document.getElementById('leaderEmail').value.trim();
       const btn = document.getElementById('generateBtn');
-      const preview = document.getElementById('certificatePreview');
+      const preview = document.getElementById('teamPreview');
       
-      // Hide previous preview
       preview.style.display = 'none';
       
       btn.disabled = true;
       btn.textContent = '🔍 Searching...';
       
       try {
-        // Check if template exists
         if (!templateImage) {
           await loadTemplate();
           if (!templateImage) {
@@ -182,36 +229,44 @@
           }
         }
 
-        // Validate email
-        showMessage('Looking up your information...', 'info');
+        showMessage('Looking up your team...', 'info');
         
-        const validateResponse = await fetch(`${API_URL}/validate`, {
+        const validateResponse = await fetch(`${API_URL}/validate-leader`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
+          body: JSON.stringify({ email: leaderEmail })
         });
         
-        const validateData = await validateResponse.json();
+        const teamData = await validateResponse.json();
         
-        if (!validateData.valid) {
-          showMessage('❌ ' + (validateData.message || 'Email not found in our records. Please check your email and try again.'), 'error');
+        if (!teamData.valid) {
+          showMessage('❌ ' + (teamData.message || 'Leader email not found. Please check and try again.'), 'error');
           return;
         }
         
-        // Store participant data
-        currentParticipant = validateData;
+        currentTeam = teamData;
         
-        // Generate certificate with both name and event
-        showMessage('Generating your certificate...', 'info');
+        // Display team info with animated marquee
+        const marquee = document.getElementById('teamNameMarquee');
+        marquee.textContent = `🎉 Team: ${teamData.teamName} • Event: ${teamData.event} • Members: ${teamData.totalMembers} • `;
+        // Duplicate for seamless loop
+        marquee.textContent = marquee.textContent + marquee.textContent + marquee.textContent;
         
-        generateCertificate(validateData.name, validateData.event);
+        document.getElementById('teamEvent').textContent = teamData.event;
+        document.getElementById('teamMemberCount').textContent = teamData.totalMembers;
         
-        // Show preview
-        document.getElementById('participantName').textContent = validateData.name;
-        document.getElementById('participantEvent').textContent = validateData.event;
+        // Display member list
+        const memberListHtml = teamData.members.map((member, index) => `
+          <div style="background: #e8f0fe; padding: 15px; margin-bottom: 12px; border-radius: 8px; border-left: 4px solid #1a73e8; transition: all 0.3s;">
+            <strong style="color: #1a73e8; font-size: 1.1em;">${index + 1}. ${member.name}</strong>
+            ${member.email ? `<br><small style="color: #5f6368; margin-top: 5px; display: block;">${member.email}</small>` : ''}
+          </div>
+        `).join('');
+        
+        document.getElementById('memberList').innerHTML = memberListHtml;
+        
         preview.style.display = 'block';
         
-        // Clear message and scroll to preview
         setTimeout(() => {
           document.getElementById('message').style.display = 'none';
           preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -221,7 +276,7 @@
         showMessage('❌ Error: ' + error.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '🔍 Find My Certificate';
+        btn.textContent = '🔍 Find My Team';
       }
     });
 
