@@ -1,12 +1,12 @@
 # Node modules
 node_modules/
 
-# Uploaded files (don't commit user data)
-backend/uploads/participants.csv
-backend/uploads/template.png
-
 # Environment variables
 .env
+
+# SENSITIVE DATA - NEVER COMMIT
+backend/data/
+backend/uploads/
 
 # OS files
 .DS_Store
@@ -19,6 +19,3 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
-
-
-
